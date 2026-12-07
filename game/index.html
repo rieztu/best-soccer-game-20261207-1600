@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Derby Day — 5-a-side street soccer</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #0b1f14;
+    background: radial-gradient(1200px 700px at 50% -10%, #17452a 0%, #0b1f14 60%, #07130c 100%);
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    color: #eaf4ec;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 100vh; overflow: hidden;
+  }
+  #wrap { width: min(1060px, 98vw); }
+  #topbar {
+    display: flex; align-items: baseline; justify-content: space-between;
+    padding: 0 6px 8px; gap: 12px;
+  }
+  #topbar h1 { font-size: 20px; letter-spacing: 2px; font-weight: 800; }
+  #topbar h1 span { color: #ffd23e; }
+  #topbar .sub { font-size: 12px; color: #9dc3a8; letter-spacing: 1px; }
+  #stage { position: relative; width: 100%; aspect-ratio: 960 / 600; border-radius: 12px; overflow: hidden;
+    box-shadow: 0 18px 50px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08); background: #2c8a3e; }
+  canvas { display: block; width: 100%; height: 100%; }
+  /* ---- scoreboard ---- */
+  #hud {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: stretch; gap: 0; z-index: 5;
+    background: rgba(8, 20, 12, .82); border: 1px solid rgba(255,255,255,.18);
+    border-radius: 10px; overflow: hidden; backdrop-filter: blur(2px);
+    font-weight: 800; box-shadow: 0 4px 16px rgba(0,0,0,.4);
+    user-select: none; pointer-events: none; white-space: nowrap;
+  }
+  #hud .team { display: flex; align-items: center; gap: 7px; padding: 7px 12px; font-size: 15px; letter-spacing: 1px; }
+  #hud .dot { width: 11px; height: 11px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85); }
+  #hud .score { display: flex; align-items: center; padding: 7px 10px; font-size: 22px; background: rgba(255,255,255,.08); }
+  #hud .clockbox { display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 4px 12px; line-height: 1.05; }
+  #hud .clock { font-size: 19px; font-variant-numeric: tabular-nums; }
+  #hud .half { font-size: 9px; letter-spacing: 2px; color: #ffd23e; font-weight: 700; }
+  /* ---- event feed + banner ---- */
+  #feed {
+    position: absolute; left: 12px; bottom: 10px; z-index: 5; max-width: 46%;
+    font-size: 12.5px; line-height: 1.5; color: #dcefe2; text-shadow: 0 1px 3px rgba(0,0,0,.8);
+    pointer-events: none; user-select: none;
+  }
+  #feed div { opacity: .92; }
+  #feed div:first-child { opacity: 1; font-weight: 700; color: #ffd23e; }
+  #banner {
+    position: absolute; left: 50%; top: 38%; transform: translate(-50%,-50%) scale(.9);
+    z-index: 6; font-size: 54px; font-weight: 900; letter-spacing: 4px; color: #fff;
+    text-shadow: 0 4px 0 rgba(0,0,0,.35), 0 0 34px rgba(255,210,62,.65);
+    opacity: 0; transition: opacity .18s ease, transform .18s ease; pointer-events: none; text-align: center;
+  }
+  #banner.show { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+  #banner small { display: block; font-size: 18px; letter-spacing: 3px; color: #ffd23e; margin-top: 4px; }
+  /* ---- title overlay ---- */
+  #title {
+    position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; text-align: center;
+    background: linear-gradient(180deg, rgba(5,18,10,.82), rgba(5,18,10,.55) 55%, rgba(5,18,10,.85));
+    cursor: default;
+  }
+  #title.hidden { display: none; }
+  #title h2 { font-size: 52px; font-weight: 900; letter-spacing: 3px; line-height: 1; }
+  #title h2 span { color: #ffd23e; }
+  #title p.tag { font-size: 15px; color: #bcd8c2; max-width: 560px; line-height: 1.5; }
+  #diff { display: flex; gap: 10px; }
+  .dbtn {
+    border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.07); color: #eaf4ec;
+    font: 800 15px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: 1px;
+    padding: 13px 20px; border-radius: 10px; cursor: pointer;
+  }
+  .dbtn:hover, .dbtn.sel { border-color: #ffd23e; background: rgba(255,210,62,.16); color: #ffd23e; }
+  .dbtn small { display: block; font-size: 11px; font-weight: 600; color: #9dc3a8; margin-top: 5px; letter-spacing: 0; }
+  #playBtn {
+    border: none; background: #ffd23e; color: #12230f; font: 900 18px/1 "Segoe UI", system-ui, sans-serif;
+    letter-spacing: 2px; padding: 15px 42px; border-radius: 999px; cursor: pointer;
+    box-shadow: 0 6px 22px rgba(255,210,62,.35);
+  }
+  #playBtn:hover { filter: brightness(1.08); }
+  #title .keys { font-size: 12.5px; color: #9dc3a8; line-height: 1.7; }
+  #title .keys b { color: #eaf4ec; background: rgba(255,255,255,.12); border-radius: 4px; padding: 1px 6px; font-weight: 700; }
+  /* ---- bottom hints ---- */
+  #hints {
+    display: flex; justify-content: space-between; gap: 10px; padding: 9px 6px 0;
+    font-size: 12.5px; color: #9dc3a8; flex-wrap: wrap;
+  }
+  #hints b { color: #eaf4ec; background: rgba(255,255,255,.12); border-radius: 4px; padding: 1px 6px; font-weight: 700; }
+  #hints .right { text-align: right; }
+  #power {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: 220px; height: 10px;
+    border-radius: 6px; background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.3);
+    overflow: hidden; z-index: 5; opacity: 0; transition: opacity .12s; pointer-events: none;
+  }
+  #power.show { opacity: 1; }
+  #powerFill { height: 100%; width: 0%; background: linear-gradient(90deg, #ffd23e, #ff7a1a, #ff2e2e); }
+  #powerLabel { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 5;
+    font-size: 11px; font-weight: 800; letter-spacing: 2px; color: #ffd23e; text-shadow: 0 1px 3px #000;
+    opacity: 0; pointer-events: none; }
+  #powerLabel.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="topbar">
+    <h1>DERBY <span>DAY</span></h1>
+    <div class="sub">5-A-SIDE STREET SOCCER &middot; AZURE vs CRIMSON &middot; 90 MINUTES, WINNER TAKES THE STREET</div>
+  </div>
+  <div id="stage">
+    <canvas id="game" width="960" height="600"></canvas>
+    <div id="hud">
+      <div class="team" style="color:#7db8ff"><span class="dot" style="background:#2f7fe0"></span>AZURE</div>
+      <div class="score"><span id="scoreH">0</span>&nbsp;–&nbsp;<span id="scoreA">0</span></div>
+      <div class="team" style="color:#ff9a92"><span class="dot" style="background:#e0453a"></span>CRIMSON</div>
+      <div class="clockbox"><div class="clock" id="clock">00:00</div><div class="half" id="half">1st HALF</div></div>
+    </div>
+    <div id="feed"></div>
+    <div id="banner"></div>
+    <div id="power"><div id="powerFill"></div></div>
+    <div id="powerLabel">SHOT POWER — RELEASE TO SHOOT</div>
+    <div id="title">
+      <h2>DERBY <span>DAY</span></h2>
+      <p class="tag">Five-a-side street soccer under the lights. You are <b style="color:#7db8ff">Azure</b> — dribble,
+      pass and shoot your way past Crimson before the full-time whistle. Two 45-minute halves, real goals,
+      real heartbreak.</p>
+      <div id="diff">
+        <button class="dbtn" data-diff="amateur">AMATEUR<small>slower Crimson</small></button>
+        <button class="dbtn sel" data-diff="pro">PRO<small>the real derby</small></button>
+        <button class="dbtn" data-diff="world">WORLD CLASS<small>good luck</small></button>
+      </div>
+      <button id="playBtn">KICK OFF &#9654;</button>
+      <div class="keys">
+        <b>W A S D</b> / <b>arrows</b> move &nbsp; <b>hold SPACE</b> charge shot, release to shoot &nbsp; <b>X</b> pass<br>
+        <b>click a teammate</b> pass to them &nbsp; <b>SHIFT</b> sprint &nbsp; <b>P</b> pause &nbsp; <b>R</b> restart &nbsp; <b>M</b> mute
+      </div>
+    </div>
+  </div>
+  <div id="hints">
+    <div><b>SPACE</b> shoot (hold = power) &nbsp; <b>X</b> pass &nbsp; <b>SHIFT</b> sprint &nbsp; <b>click</b> pass to a teammate</div>
+    <div class="right">First to the whistle wins &middot; draws go to the street, not extra time</div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
